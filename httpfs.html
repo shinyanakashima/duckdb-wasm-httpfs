@@ -14,12 +14,23 @@
   async function countPassengers(db) {
     const conn = await db.connect();
     try {
-      await conn.query("INSTALL httpfs; LOAD httpfs;");
-      const result = await conn.query(`
+      const aggregate = path => await conn.query(`
         SELECT CAST(survived AS INTEGER) AS survived, count(*) AS n
-        FROM read_parquet('${parquetUrl.replaceAll("'", "''")}')
+        FROM read_parquet('${path.replaceAll("'", "''")}')
         GROUP BY survived ORDER BY survived
       `);
+      let result;
+      try {
+        await conn.query("INSTALL httpfs; LOAD httpfs;");
+        result = await aggregate(parquetUrl);
+      } catch (error) {
+        console.warn("Direct read failed, downloading the full sample", error);
+        const response = await fetch(parquetUrl);
+        if (!response.ok) throw new Error("Parquet HTTP " + response.status);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        await db.registerFileBuffer("sample.parquet", bytes);
+        result = await aggregate("sample.parquet");
+      }
       return result.toArray().map(({ survived, n }) => ({ survived, n: Number(n) }));
     } finally {
       await conn.close();

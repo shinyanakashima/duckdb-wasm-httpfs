@@ -1,6 +1,6 @@
 ﻿# DuckDB-Wasm + httpfs
 
-[公開ページ](https://zksdx.org/Lab/DuckDB/httpfs.html) はブラウザーで同じディレクトリの titanic.parquet を読み、生存区分別に人数を集計します。
+[公開ページ](https://shinyanakashima.github.io/duckdb-wasm-httpfs/) はブラウザーで同じディレクトリの titanic.parquet を読み、生存区分別に人数を集計します。
 [元データ](https://www.timestored.com/data/sample/titanic.parquet) と公開サーバーのファイルは同一です。
 
 ## 動作確認
@@ -23,3 +23,6 @@ HTML 更新時は旧版を公開ディレクトリ外に保存し、httpfs.html 
 ## GitHub Pages
 
 [デモを開く](https://shinyanakashima.github.io/duckdb-wasm-httpfs/)。main ブランチのルートを公開します。ConoHa への反映は別操作です。
+## ??
+
+main ?? push ? GitHub Actions ? HTML ? Parquet ? GitHub Pages ???????HTTP ???????????????????????????????????????????
