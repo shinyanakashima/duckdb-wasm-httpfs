@@ -18,4 +18,5 @@ SQL の未定義変数を修正し、外部サイトの CORS 設定に依存し�
 ## 公開
 
 main への push で GitHub Actions が HTML と Parquet を GitHub Pages に公開します。
-HTTP 経由の直接読み込みに失敗した場合は、サンプル全体を取得してメモリ上で集計します。
+GitHub Pages では部分読み込みを避け、サンプル全体を取得してメモリ上で集計します。
+

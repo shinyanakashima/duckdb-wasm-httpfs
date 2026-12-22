@@ -20,11 +20,11 @@
         GROUP BY survived ORDER BY survived
       `);
       let result;
-      try {
+      if (!location.hostname.endsWith(".github.io")) {
         await conn.query("INSTALL httpfs; LOAD httpfs;");
         result = await aggregate(parquetUrl);
-      } catch (error) {
-        console.warn("Direct read failed, downloading the full sample", error);
+      } else {
+        // GitHub Pages may not honor HTTP range requests.
         const response = await fetch(parquetUrl);
         if (!response.ok) throw new Error("Parquet HTTP " + response.status);
         const bytes = new Uint8Array(await response.arrayBuffer());
@@ -66,4 +66,5 @@
 </script>
 </body>
 </html>
+
 
