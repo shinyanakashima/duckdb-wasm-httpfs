@@ -1,22 +1,20 @@
-﻿# DuckDB-Wasm + httpfs
+﻿# DuckDB-Wasm Lab
 
-[公開ページ](https://shinyanakashima.github.io/duckdb-wasm-httpfs/) はブラウザーで同じディレクトリの titanic.parquet を読み、生存区分別に人数を集計します。
-[元データ](https://www.timestored.com/data/sample/titanic.parquet) と公開サーバーのファイルは同一です。
+[デモを開く](https://shinyanakashima.github.io/duckdb-wasm-httpfs/)
 
-## 動作確認
+ファイルと列を選択すると、ブラウザー内で DuckDB-Wasm が集計します。値別の件数は欠損を含む上位10件、異なる値の数と数値統計は欠損を除いた結果です。棒の長さは全行に対する割合を示します。集計 SQL・分布の JSON・先頭10行も確認できます。
 
-このディレクトリで python -m http.server 8000 --bind 127.0.0.1 を実行し、http://127.0.0.1:8000/httpfs.html を開きます。
-DuckDB-Wasm と拡張の取得にはインターネット接続が必要です。期待値は死亡（0）が549人、生存（1）が342人です。
+|ファイル|内容|行数|
+|---|---|---:|
+|titanic.parquet|[Titanic](https://www.timestored.com/data/sample/titanic.parquet) の乗客。生存342人、死亡549人|891|
+|samples.parquet|WebRTC 統計の公開用抜粋。接続やセッションの識別子、IP、証明書を除外し、時刻を先頭からの経過ミリ秒に変換。通信量や遅延などを rtc_data から展開|904|
+|table.parquet|数値、文字列、真偽値、日時、欠損値のサンプル|3|
 
-## 修正の経緯
+WebRTC の各行は統計の観測記録です。行数は利用者数ではありません。累積カウンターの合計は通信総量を表しません。
 
-旧版は CDN の dist/duckdb.js が HTTP 404 を返し、初期化前に停止しました。
-バージョンを固定した ES モジュールと Blob 経由の Worker に変更しました。
-SQL の未定義変数を修正し、外部サイトの CORS 設定に依存しない相対 URL を使います。
-生存区分の列名を明示し、件数を JSON に変換できる数値にしています。
+## 実行
 
-## 公開
+python -m http.server 8000 --bind 127.0.0.1 を実行し http://127.0.0.1:8000/httpfs.html を開きます。
+CDN から DuckDB-Wasm を取得するためネット接続が必要です。選択したファイルを全体取得し、メモリ上で読み込みます。
 
-main への push で GitHub Actions が HTML と Parquet を GitHub Pages に公開します。
-GitHub Pages では部分読み込みを避け、サンプル全体を取得してメモリ上で集計します。
-
+main への push で GitHub Actions が HTML と上記3ファイルを GitHub Pages に公開します。

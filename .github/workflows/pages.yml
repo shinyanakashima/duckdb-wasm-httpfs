@@ -22,9 +22,10 @@ jobs:
           persist-credentials: false
       - run: |
           mkdir site
-          cp index.html httpfs.html titanic.parquet site/
+          cp index.html httpfs.html titanic.parquet samples.parquet table.parquet site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
       - id: deploy
         uses: actions/deploy-pages@v4
+

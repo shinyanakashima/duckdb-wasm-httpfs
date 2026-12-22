@@ -50,6 +50,17 @@ svg{width:min(100%,320px);bottom:29px}
 .row{flex-wrap:wrap}
 nav{font-size:13px}
 }
+.compact{padding:28px 0 58px}.compact svg{display:none}
+#tabs{display:flex;gap:4px;background:white;border-radius:14px;padding:6px;margin-bottom:14px}
+#tabs a{flex:1;text-align:center;padding:10px 0;text-decoration:none;border-radius:10px;font-weight:600}
+[aria-current]{background:#116c68;color:white}
+#controls{margin-top:18px}select{max-width:68%;padding:9px;border:1px solid #aac4cc;border-radius:8px;font:inherit;color:inherit}
+#stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:22px 0;color:#50687a;font-size:13px}
+#stats b{display:block;color:#102e42;font-size:clamp(15px,3vw,24px);overflow-wrap:anywhere}
+#bars div{display:grid;grid-template-columns:42% 1fr 58px;gap:10px;text-align:right;align-items:center;margin-top:9px;font-size:14px}
+#bars span{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+meter{width:100%;height:20px}meter::-webkit-meter-optimum-value{background:#0a9186}
+.scroll{overflow:auto;max-height:370px}table{border-collapse:collapse;font:14px monospace}td{white-space:nowrap;padding:10px;border:1px solid #dee8ec}thead{background:#e8f3f4;font-weight:bold}
 </style>
 <header>
 <nav><b>◈　DuckDB-Wasm Lab</b><a href="https://github.com/shinyanakashima/duckdb-wasm-httpfs">GitHub ↗</a></nav>
@@ -73,10 +84,12 @@ nav{font-size:13px}
 </svg>
 <div><small>RMS TITANIC　 /　 1912</small><h1>Titanic</h1><p>乗客データで見る生存率</p></div>
 </div></header>
-<main><article>
+<main><article><div id="tabs"></div>
 <section>
-<div class="row"><h2>生存状況</h2><span role="status" id="status">DuckDB を起動中…</span></div>
+<div class="row"><h2 id="heading">生存状況</h2><span role="status" id="status">DuckDB を起動中…</span></div>
 <button id="retry" hidden>再試行</button>
+<div id="controls" hidden><label>分析列　<select id="column"></select></label> <span class="hint" id="type"></span>
+<div id="analysis"><div id="stats"></div><b>値別の件数 · 上位10件</b><div id="bars"></div></div></div>
 <div class="grid" id="panel" hidden>
 <div><b>サンプル内の生存率</b><div><strong id="rate"></strong><em>%</em></div>
 <div class="row metric"><span><i></i>生存</span><b id="alive"></b></div>
@@ -87,7 +100,7 @@ nav{font-size:13px}
 <p class="hint">この集計はサンプルに含まれる乗客のみを対象としています。</p></div>
 </div>
 </section>
-<details><summary>集計に使った SQL</summary><pre id="sql"></pre></details>
+<details><summary>データの先頭10行</summary><div class="scroll"><table id="preview"></table></div></details><details><summary>集計に使った SQL</summary><pre id="sql"></pre></details>
 <details><summary>集計結果の JSON</summary><pre id="out"></pre></details>
 <footer><span>ブラウザー内で集計 · DuckDB-Wasm</span><a href="./titanic.parquet" download>titanic.parquet ↓</a></footer>
 </article></main>
@@ -95,36 +108,123 @@ nav{font-size:13px}
 
   const el = id => document.getElementById(id);
   el("retry").onclick = () => location.reload();
-  const parquetUrl = new URL("./titanic.parquet", location.href).href;
+  const files = {
+    titanic: ["Titanic", "乗客データで見る生存率", "Survived"],
+    samples: ["WebRTC", "通信統計ログ · 識別情報を除いた分析用データ", "rtc_type"],
+    table: ["Table", "数値・文字列・真偽値・日時のサンプル", "three"]
+  };
+  const key = new URLSearchParams(location.search).get("data");
+  const name = Object.hasOwn(files, key) ? key : "titanic";
+  const file = name + ".parquet";
+  const [title, subtitle, initial] = files[name];
+  document.title = title + " | DuckDB-Wasm Lab";
+  for (const [id, [label]] of Object.entries(files)) {
+    const link = document.createElement("a");
+    link.href = "?data=" + id;
+    link.textContent = label;
+    if (id === name) link.setAttribute("aria-current", "page");
+    el("tabs").append(link);
+  }
+  if (name !== "titanic") {
+    document.querySelector(".hero").classList.add("compact");
+    document.querySelector(".hero small").textContent = "PARQUET   /   " + file;
+    document.querySelector("h1").textContent = title;
+    document.querySelector(".hero p").textContent = subtitle;
+    el("heading").textContent = "列の分析";
+  }
+  const download = document.querySelector("footer a");
+  download.href = file;
+  download.textContent = file + " ↓";
+  const quoted = s => '"' + s.replaceAll('"', '""') + '"';
+  const show = x => x == null ? "NULL" : String(x);
+  const format = x => x == null ? "—" : Number(x).toLocaleString("ja-JP",{maximumSignificantDigits:5});
 
-  async function countPassengers(db) {
+  async function explore(db) {
+    const response = await fetch(file);
+    if (!response.ok) throw Error("HTTP " + response.status);
+    await db.registerFileBuffer(file, new Uint8Array(await response.arrayBuffer()));
     const conn = await db.connect();
-    try {
-      const aggregate = path => {
-        const sql = `
-SELECT CAST(survived AS INTEGER) AS survived, count(*) AS n
-FROM read_parquet('${path.replaceAll("'", "''")}')
-GROUP BY survived ORDER BY survived
-      `.trim();
-        el("sql").textContent = sql;
-        return conn.query(sql);
-      };
-      let result;
-      if (!location.hostname.endsWith(".github.io")) {
-        await conn.query("INSTALL httpfs; LOAD httpfs;");
-        result = await aggregate(parquetUrl);
-      } else {
-        // GitHub Pages may not honor HTTP range requests.
-        const response = await fetch(parquetUrl);
-        if (!response.ok) throw new Error("Parquet HTTP " + response.status);
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        await db.registerFileBuffer("sample.parquet", bytes);
-        result = await aggregate("sample.parquet");
-      }
-      return result.toArray().map(({ survived, n }) => ({ survived, n: Number(n) }));
-    } finally {
-      await conn.close();
+    const source = "read_parquet('" + file + "')";
+    const query = async sql => (await conn.query(sql)).toArray();
+    const schema = await query("DESCRIBE SELECT * FROM " + source);
+    const select = el("column");
+    for (const col of schema) select.add(new Option(col.column_name, col.column_name));
+    select.value = initial;
+    const head = el("preview").createTHead().insertRow();
+    for (const col of schema) head.insertCell().textContent = col.column_name;
+    const body = el("preview").createTBody();
+    const fields = schema.map(c => "CAST(" + quoted(c.column_name) + " AS VARCHAR)");
+    for (const row of await query("SELECT " + fields.join(", ") + " FROM " + source + " LIMIT 10")) {
+      const tr = body.insertRow();
+      for (const v of Object.values(row.toJSON())) tr.insertCell().textContent = show(v);
     }
+    async function update() {
+      select.disabled = true;
+      const col = quoted(select.value);
+      const type = schema[select.selectedIndex].column_type;
+      const numeric = /INT|DOUBLE|FLOAT|DECIMAL/.test(type);
+      const stats = `SELECT count(*) AS n, count(*)-count(${col}) AS missing,
+  count(DISTINCT ${col}) AS kinds${numeric ? ", min("+col+") AS lo, avg("+col+") AS mean, max("+col+") AS hi" : ""}
+FROM ${source}`;
+      const groups = `SELECT CAST(${col} AS VARCHAR) AS value_label, count(*) AS n
+FROM ${source}
+GROUP BY 1 ORDER BY n DESC, 1 LIMIT 10`;
+      const [s] = await query(stats);
+      const rows = (await query(groups)).map(r => ({value:r.value_label, n:Number(r.n)}));
+      el("sql").textContent = stats + ";\n\n" + groups + ";";
+      el("out").textContent = JSON.stringify(rows,null,2);
+      el("type").textContent = type;
+      el("stats").replaceChildren();
+      const metrics = [["行数",s.n],["異なる値",s.kinds],["欠損",s.missing]];
+      if (numeric) metrics.push(["最小",s.lo],["平均",s.mean],["最大",s.hi]);
+      for (const [label,value] of metrics) {
+        const box = document.createElement("div");
+        box.textContent = label;
+        const b = document.createElement("b");
+        b.textContent = format(value);
+        box.append(b);
+        el("stats").append(box);
+      }
+      el("bars").replaceChildren();
+      for (const row of rows) {
+        const box = document.createElement("div");
+        const label = document.createElement("span");
+        label.textContent = show(row.value);
+        label.title = label.textContent;
+        const bar = document.createElement("meter");
+        bar.max = Number(s.n);
+        bar.value = row.n;
+        box.append(label,bar,row.n + " 件");
+        el("bars").append(box);
+      }
+      el("panel").hidden = !(name === "titanic" && select.value === "Survived");
+      if (!el("panel").hidden) {
+        const count = v => rows.find(r => r.value === v)?.n ?? 0;
+        const alive = count("1"), dead = count("0"), total = alive + dead;
+        el("rate").textContent = (100*alive/total).toFixed(1);
+        el("alive").textContent = alive + " 人";
+        el("dead").textContent = dead + " 人";
+        el("total").textContent = "乗客 " + total + " 人";
+        el("dots").replaceChildren();
+        for (let n=0;n<total;n++) {
+          const dot = document.createElement("i");
+          if (n>=alive) dot.className="dead";
+          el("dots").append(dot);
+        }
+      }
+      el("heading").textContent = el("panel").hidden ? "列の分析" : "生存状況";
+      el("analysis").hidden = !el("panel").hidden;
+      el("controls").hidden = false;
+      el("status").textContent = "✓ 集計完了";
+      el("status").dataset.ok = "";
+      select.disabled = false;
+    }
+    select.onchange = () => update().catch(fail);
+    await update();
+  }
+  function fail(error) {
+    el("status").textContent = "集計に失敗しました。 " + error.message;
+    el("retry").hidden = false;
   }
 
   async function run() {
@@ -138,35 +238,14 @@ GROUP BY survived ORDER BY survived
       worker = new Worker(workerUrl);
       const db = new duckdb.AsyncDuckDB(new duckdb.ConsoleLogger(), worker);
       await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
-      return await countPassengers(db);
-    } finally {
+      await explore(db);
+    } catch (error) {
       worker?.terminate();
+      throw error;
+    } finally {
       URL.revokeObjectURL(workerUrl);
     }
   }
-
-  try {
-    const rows = await run();
-    const count = value => rows.find(row => row.survived === value)?.n ?? 0;
-    const alive = count(1), dead = count(0), total = alive + dead;
-    if (!total) throw new Error("集計対象がありません");
-    el("rate").textContent = (100 * alive / total).toFixed(1);
-    el("alive").textContent = alive + " 人";
-    el("dead").textContent = dead + " 人";
-    el("total").textContent = "乗客 " + total + " 人";
-    for (let n = 0; n < total; n++) {
-      const dot = document.createElement("i");
-      if (n >= alive) dot.className = "dead";
-      el("dots").append(dot);
-    }
-    el("out").textContent = JSON.stringify(rows, null, 2);
-    el("panel").hidden = false;
-    el("status").textContent = "✓ 集計完了";
-    el("status").dataset.ok = "";
-  } catch (error) {
-    el("status").textContent = "集計に失敗しました。 " + error.message;
-    el("retry").hidden = false;
-  }
+  run().catch(fail);
 </script>
 </html>
-
