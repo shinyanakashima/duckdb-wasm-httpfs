@@ -1,24 +1,114 @@
 ﻿<!doctype html>
 <html lang="ja">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DuckDB-Wasm | Titanic</title>
-<link rel="icon" href="data:,"></head>
-<body>
-<pre id="out" role="status">loading...</pre>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Titanic | 乗客データ分析</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f7;color:#102e42;font:15px/1.6 system-ui,sans-serif}
+main,nav,.hero{width:min(1020px,92%);margin:auto}
+header{background:#092537;color:white}
+nav,footer,.row,summary{display:flex;align-items:center;justify-content:space-between;gap:12px}
+nav{padding:19px 0;border-bottom:1px solid #ffffff29}
+a{color:inherit;text-underline-offset:4px}
+nav a{text-decoration:none;font-size:14px}
+.hero{position:relative;overflow:hidden;padding:38px 0 62px}
+.hero div{position:relative}
+svg{position:absolute;width:55%;right:0;bottom:28px}
+h1{font:normal clamp(55px,7vw,86px)/1 Georgia,serif;letter-spacing:.03em;margin:10px 0}
+small{letter-spacing:.16em;color:#86ded4;font:600 12px monospace}
+p,h2{margin:0}
+.hero p{color:#d4e2eb;letter-spacing:.1em}
+article{position:relative;margin-top:-28px;padding-bottom:32px}
+section,details{background:white;border:1px solid #dce5ea;border-radius:16px;margin-bottom:16px;overflow:hidden}
+section{padding:clamp(18px,4vw,38px)}
+h2{font-size:19px}
+#status,footer,.hint{font-size:13px;color:#50687a}
+#status[data-ok]{color:#087568}
+.grid{display:grid;grid-template-columns:35% 1fr;gap:6%;align-items:center;margin-top:24px}
+strong{font:600 clamp(48px,6vw,74px)/1.2 system-ui;letter-spacing:-.05em}
+em{font:500 26px system-ui;margin-left:5px}
+.metric{margin-top:17px;border-top:1px solid #e0e8ed;padding-top:14px}
+.metric b{font-size:19px;font-variant-numeric:tabular-nums}
+i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:9px;background:#0a9186}
+.dead{background:#b3c4d3}
+#dots{display:grid;grid-template-columns:repeat(54,1fr);gap:4px;margin:12px 0}
+#dots i{width:100%;height:auto;aspect-ratio:1;margin:0}
+summary{cursor:pointer;padding:18px 24px;font-weight:600;list-style:none}
+summary:after{content:"＋"}
+details[open] summary:after{content:"−"}
+pre{margin:0;overflow:auto;background:#102e42;color:#dcf6f1;padding:20px;font:14px/1.7 monospace}
+button{cursor:pointer;background:#116c68;color:white;border:0;border-radius:8px;padding:10px 16px;font:inherit}
+footer{flex-wrap:wrap;padding:0 4px}
+[hidden]{display:none}
+@media(max-width:720px){
+.grid{grid-template-columns:100%;gap:24px}
+.hero{padding:22px 0 154px}
+svg{width:min(100%,320px);bottom:29px}
+#dots{gap:3px;grid-template-columns:repeat(33,1fr)}
+.row{flex-wrap:wrap}
+nav{font-size:13px}
+}
+</style>
+<header>
+<nav><b>◈　DuckDB-Wasm Lab</b><a href="https://github.com/shinyanakashima/duckdb-wasm-httpfs">GitHub ↗</a></nav>
+<div class="hero">
+<svg viewBox="0 0 540 220" aria-hidden="true">
+<defs>
+<pattern id="lights" width="10" height="9" patternUnits="userSpaceOnUse"><rect width="5" height="4" fill="#ffd28b"/></pattern>
+<g id="stack" transform="skewX(-9)"><path fill="#efae62" d="M0 0h23v48H0z"/><path fill="#132131" stroke="#527081" d="M0 0h23v13H0z"/></g>
+</defs>
+<circle cx="413" cy="82" r="59" fill="#ffdf9f"/>
+<path stroke="#cee6ec" stroke-dasharray="2 39 1 76" d="M21 35H340M63 60H350M10 84H310M95 15H525M445 107H540"/>
+<path stroke="#839daa" fill="none" d="M32 148L106 37l70 98M106 150V28M106 42Q260 74 436 42M436 28v120M360 144l76-102 68 110"/>
+<use href="#stack" x="164" y="68"/><use href="#stack" x="222" y="68"/><use href="#stack" x="280" y="68"/><use href="#stack" x="338" y="68"/>
+<path fill="#dce8e7" d="M68 151v-12h55v-18h23v-10h227v10h25v14h42v13z"/>
+<path fill="#244257" d="M125 124h268v12H125z"/>
+<path fill="url(#lights)" d="M129 125h264v9H129z"/>
+<path fill="#081925" stroke="#a6c2cb" d="M24 142Q294 155 513 134l-32 48H69Z"/>
+<path fill="url(#lights)" d="M74 152h394v13H74z"/>
+<path stroke="#e18b62" stroke-width="6" d="M63 178h418"/>
+<path fill="none" stroke="#5a9faa" stroke-width="2" d="M0 182h535M48 191h180m20 0h245m-359 10h124m73 0h99m-145 9h70"/>
+</svg>
+<div><small>RMS TITANIC　 /　 1912</small><h1>Titanic</h1><p>乗客データで見る生存率</p></div>
+</div></header>
+<main><article>
+<section>
+<div class="row"><h2>生存状況</h2><span role="status" id="status">DuckDB を起動中…</span></div>
+<button id="retry" hidden>再試行</button>
+<div class="grid" id="panel" hidden>
+<div><b>サンプル内の生存率</b><div><strong id="rate"></strong><em>%</em></div>
+<div class="row metric"><span><i></i>生存</span><b id="alive"></b></div>
+<div class="row metric"><span><i class="dead"></i>死亡</span><b id="dead"></b></div>
+</div>
+<div><div class="row"><b id="total"></b><span class="hint">1つの点が1人を表します</span></div>
+<div id="dots" aria-hidden="true"></div>
+<p class="hint">この集計はサンプルに含まれる乗客のみを対象としています。</p></div>
+</div>
+</section>
+<details><summary>集計に使った SQL</summary><pre id="sql"></pre></details>
+<details><summary>集計結果の JSON</summary><pre id="out"></pre></details>
+<footer><span>ブラウザー内で集計 · DuckDB-Wasm</span><a href="./titanic.parquet" download>titanic.parquet ↓</a></footer>
+</article></main>
 <script type="module">
-  const output = document.getElementById("out");
+
+  const el = id => document.getElementById(id);
+  el("retry").onclick = () => location.reload();
   const parquetUrl = new URL("./titanic.parquet", location.href).href;
 
   async function countPassengers(db) {
     const conn = await db.connect();
     try {
-      const aggregate = path => conn.query(`
-        SELECT CAST(survived AS INTEGER) AS survived, count(*) AS n
-        FROM read_parquet('${path.replaceAll("'", "''")}')
-        GROUP BY survived ORDER BY survived
-      `);
+      const aggregate = path => {
+        const sql = `
+SELECT CAST(survived AS INTEGER) AS survived, count(*) AS n
+FROM read_parquet('${path.replaceAll("'", "''")}')
+GROUP BY survived ORDER BY survived
+      `.trim();
+        el("sql").textContent = sql;
+        return conn.query(sql);
+      };
       let result;
       if (!location.hostname.endsWith(".github.io")) {
         await conn.query("INSTALL httpfs; LOAD httpfs;");
@@ -57,15 +147,26 @@
 
   try {
     const rows = await run();
-    console.table(rows);
-    output.textContent = JSON.stringify(rows, null, 2);
+    const count = value => rows.find(row => row.survived === value)?.n ?? 0;
+    const alive = count(1), dead = count(0), total = alive + dead;
+    if (!total) throw new Error("集計対象がありません");
+    el("rate").textContent = (100 * alive / total).toFixed(1);
+    el("alive").textContent = alive + " 人";
+    el("dead").textContent = dead + " 人";
+    el("total").textContent = "乗客 " + total + " 人";
+    for (let n = 0; n < total; n++) {
+      const dot = document.createElement("i");
+      if (n >= alive) dot.className = "dead";
+      el("dots").append(dot);
+    }
+    el("out").textContent = JSON.stringify(rows, null, 2);
+    el("panel").hidden = false;
+    el("status").textContent = "✓ 集計完了";
+    el("status").dataset.ok = "";
   } catch (error) {
-    console.error(error);
-    output.textContent = "集計に失敗しました。 " + error.message;
+    el("status").textContent = "集計に失敗しました。 " + error.message;
+    el("retry").hidden = false;
   }
 </script>
-</body>
 </html>
-
-
 
