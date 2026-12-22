@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>duckdb-wasm vanilla</title>
+
+<div id="out">loading...</div>
+
+<script type="module">
+  import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm/dist/duckdb.js";
+
+  // 1) 最適バンドルを自動選択（拡張入り・MT可ならMT、無理ならSTを選ぶ）
+  const bundles = duckdb.getJsDelivrBundles();
+  const bundle  = await duckdb.selectBundle(bundles);
+
+  // 2) Worker と DB を初期化
+  const worker = new Worker(bundle.mainWorker, { type: "module" });
+  const db     = new duckdb.AsyncDuckDB(new duckdb.ConsoleLogger(), worker);
+  await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+
+  // 3) 接続 & httpfsロード
+  const conn = await db.connect();
+  await conn.query("INSTALL httpfs; LOAD httpfs;");
+
+  // ★ S3の署名付きURL（もしくはCloudFront署名URL）を入れてください
+  const parquetUrl = "https://www.timestored.com/data/sample/titanic.parquet";
+
+  // 4) 直接クエリ（Range/CORSが必要）
+  // 生存率
+  const res = await conn.query(`
+    SELECT survived, COUNT(*) AS n
+    FROM read_parquet('${url}')
+    GROUP BY survived
+  `);
+  console.table(res.toArray());
+  document.getElementById("out").textContent = JSON.stringify(res.toArray(), null, 2);
+</script>
+
+
