@@ -19,3 +19,7 @@ SQL の未定義変数を修正し、外部サイトの CORS 設定に依存し�
 
 GitHub への push と本番反映は別操作です。公開先は zksdx.org の /Lab/DuckDB/ です。
 HTML 更新時は旧版を公開ディレクトリ外に保存し、httpfs.html を転送後、公開ページの集計結果を確認します。
+
+## GitHub Pages
+
+[デモを開く](https://shinyanakashima.github.io/duckdb-wasm-httpfs/)。main ブランチのルートを公開します。ConoHa への反映は別操作です。
