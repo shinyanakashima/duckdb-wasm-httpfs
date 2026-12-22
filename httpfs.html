@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DuckDB-Wasm | Titanic</title>
-</head>
+<link rel="icon" href="data:,"></head>
 <body>
 <pre id="out" role="status">loading...</pre>
 <script type="module">
@@ -14,7 +14,7 @@
   async function countPassengers(db) {
     const conn = await db.connect();
     try {
-      const aggregate = path => await conn.query(`
+      const aggregate = path => conn.query(`
         SELECT CAST(survived AS INTEGER) AS survived, count(*) AS n
         FROM read_parquet('${path.replaceAll("'", "''")}')
         GROUP BY survived ORDER BY survived
@@ -66,5 +66,6 @@
 </script>
 </body>
 </html>
+
 
 
